@@ -1,11 +1,12 @@
 {
   "name": "wallet",
   "version": "1.0.0",
-  "description": "A lightweight employee payroll application built with Java 17 and a responsive HTML, CSS, and JavaScript interface. It keeps an in-memory employee register and generates a live gross payroll report.",
-  "main": "index.js",
+  "description": "Java 17 and MySQL payroll dashboard with an HTML, CSS, and JavaScript frontend.",
+  "private": true,
   "scripts": {
-    "start": "node server/server.js",
-    "dev": "node server/server.js"
+    "start": "java -jar target/payroll-system-1.0.0.jar",
+    "build": "mvn clean package",
+    "legacy:node": "node server/server.js"
   },
   "keywords": [],
   "author": "",
