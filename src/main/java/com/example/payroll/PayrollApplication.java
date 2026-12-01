@@ -3,15 +3,13 @@ package com.example.payroll;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -27,15 +25,16 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 
 /**
- * Enterprise Wallet Java Payroll Server
- * High performance HTTP API with MySQL persistence, ACID transaction support,
- * connection pooling, audit ledger, and automated diagnostic suite.
+ * Wallet Payroll HTTP service with MySQL persistence, a JDBC connection pool,
+ * audit-log endpoints, and lightweight diagnostic probes.
  */
 public final class PayrollApplication {
+    private static final int MAX_REQUEST_BYTES = 64 * 1024;
 
     public static void main(String[] args) throws IOException {
         int port = Integer.parseInt(Database.getConfig("PORT", "8080"));
-        HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
+        String host = Database.getConfig("HOST", "127.0.0.1");
+        HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 0);
 
         server.createContext("/api/employees", PayrollApplication::handleEmployees);
         server.createContext("/api/payroll/summary", PayrollApplication::handleSummary);
@@ -48,12 +47,11 @@ public final class PayrollApplication {
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
 
-        System.out.printf("Wallet Enterprise Java Payroll Application is LIVE at http://localhost:%d%n", port);
+        System.out.printf("Wallet Payroll is listening at http://%s:%d%n", host, port);
     }
 
     // 1. Employee Management Handler: GET, POST, PUT, DELETE
     private static void handleEmployees(HttpExchange exchange) throws IOException {
-        setCORSHeaders(exchange);
         String method = exchange.getRequestMethod();
 
         if ("OPTIONS".equalsIgnoreCase(method)) {
@@ -79,7 +77,7 @@ public final class PayrollApplication {
                 }
             } else if ("POST".equalsIgnoreCase(method)) {
                 // POST /api/employees - Add employee to MySQL
-                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                String body = readRequestBody(exchange);
                 Map<String, String> fields = parseJsonOrForm(body);
 
                 String name = required(fields, "name");
@@ -129,7 +127,7 @@ public final class PayrollApplication {
             } else if ("PUT".equalsIgnoreCase(method)) {
                 // PUT /api/employees/:id - Update employee in MySQL
                 String targetId = pathId != null ? pathId : parseQuery(query).get("id");
-                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                String body = readRequestBody(exchange);
                 Map<String, String> fields = parseJsonOrForm(body);
 
                 if (targetId == null || targetId.isBlank()) {
@@ -209,7 +207,7 @@ public final class PayrollApplication {
                 // DELETE /api/employees/:id - Remove employee from MySQL
                 String targetId = pathId != null ? pathId : parseQuery(query).get("id");
                 if (targetId == null || targetId.isBlank()) {
-                    String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    String body = readRequestBody(exchange);
                     Map<String, String> fields = parseJsonOrForm(body);
                     targetId = fields.get("id");
                 }
@@ -251,14 +249,13 @@ public final class PayrollApplication {
         } catch (IllegalArgumentException ex) {
             respond(exchange, 400, jsonError(ex.getMessage()), "application/json; charset=utf-8");
         } catch (Exception ex) {
-            ex.printStackTrace();
-            respond(exchange, 500, jsonError("Internal Server Error: " + ex.getMessage()), "application/json; charset=utf-8");
+            System.err.printf("Employee request failed (%s): %s%n", exchange.getRequestURI().getPath(), ex.getClass().getSimpleName());
+            respond(exchange, 500, jsonError("The request could not be completed. Check the server log for details."), "application/json; charset=utf-8");
         }
     }
 
     // 2. Summary Endpoint: GET /api/payroll/summary
     private static void handleSummary(HttpExchange exchange) throws IOException {
-        setCORSHeaders(exchange);
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
             return;
@@ -292,13 +289,13 @@ public final class PayrollApplication {
                     totalEmployees, totalHours.toPlainString(), grossPayroll.toPlainString());
             respond(exchange, 200, json, "application/json; charset=utf-8");
         } catch (Exception ex) {
-            respond(exchange, 500, jsonError("Database query failed: " + ex.getMessage()), "application/json; charset=utf-8");
+            System.err.printf("Payroll summary request failed: %s%n", ex.getClass().getSimpleName());
+            respond(exchange, 503, jsonError("Payroll data is temporarily unavailable."), "application/json; charset=utf-8");
         }
     }
 
     // 3. Payroll Reports Handler: GET and POST with ACID transactions
     private static void handleReports(HttpExchange exchange) throws IOException {
-        setCORSHeaders(exchange);
         String method = exchange.getRequestMethod();
 
         if ("OPTIONS".equalsIgnoreCase(method)) {
@@ -451,14 +448,13 @@ public final class PayrollApplication {
                 respond(exchange, 405, jsonError("Method Not Allowed"), "application/json; charset=utf-8");
             }
         } catch (Exception ex) {
-            ex.printStackTrace();
-            respond(exchange, 500, jsonError("Reports error: " + ex.getMessage()), "application/json; charset=utf-8");
+            System.err.printf("Payroll report request failed: %s%n", ex.getClass().getSimpleName());
+            respond(exchange, 503, jsonError("Payroll reports are temporarily unavailable."), "application/json; charset=utf-8");
         }
     }
 
     // 4. Audit Logs Handler: GET & POST
     private static void handleAuditLogs(HttpExchange exchange) throws IOException {
-        setCORSHeaders(exchange);
         String method = exchange.getRequestMethod();
         if ("OPTIONS".equalsIgnoreCase(method)) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
@@ -469,7 +465,7 @@ public final class PayrollApplication {
             String json = Database.getAuditLogsJson(50);
             respond(exchange, 200, json, "application/json; charset=utf-8");
         } else if ("POST".equalsIgnoreCase(method)) {
-            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String body = readRequestBody(exchange);
             Map<String, String> fields = parseJsonOrForm(body);
             String action = fields.getOrDefault("actionType", "MANUAL_AUDIT");
             String role = fields.getOrDefault("actorRole", "HR_MANAGER");
@@ -486,7 +482,6 @@ public final class PayrollApplication {
 
     // 5. System Health Handler: GET /api/health
     private static void handleHealth(HttpExchange exchange) throws IOException {
-        setCORSHeaders(exchange);
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
             return;
@@ -498,7 +493,6 @@ public final class PayrollApplication {
 
     // 6. Automated Diagnostic Suite: GET /api/tests/run
     private static void handleTests(HttpExchange exchange) throws IOException {
-        setCORSHeaders(exchange);
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
             return;
@@ -606,39 +600,35 @@ public final class PayrollApplication {
             quote(name), passed, quote(details), durationMs);
     }
 
-    // 7. Static File Handler
+    // Serve only packaged web assets so request paths cannot access local files.
     private static void handleStatic(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         if (path == null || path.equals("/") || path.isBlank()) {
             path = "/index.html";
         }
-
-        File file = new File("src/main/resources/static" + path);
-        if (!file.exists() || file.isDirectory()) {
-            file = new File("target/classes/static" + path);
-        }
-
-        if (file.exists() && !file.isDirectory()) {
-            String mime = getMimeType(file.getName());
-            exchange.getResponseHeaders().set("Content-Type", mime);
-            exchange.getResponseHeaders().set("Cache-Control", "no-cache, no-store, must-revalidate");
-            exchange.sendResponseHeaders(200, file.length());
-            try (InputStream in = new FileInputStream(file); OutputStream out = exchange.getResponseBody()) {
-                in.transferTo(out);
-            }
-            exchange.close();
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod()) && !"HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
+            respond(exchange, 405, "Method Not Allowed", "text/plain; charset=utf-8");
             return;
         }
-
-        // Try classpath resource
-        try (InputStream in = PayrollApplication.class.getResourceAsStream("/static" + path)) {
+        String relativePath = path.startsWith("/") ? path.substring(1) : path;
+        Path normalized = Path.of(relativePath).normalize();
+        if (normalized.isAbsolute() || normalized.startsWith("..")) {
+            respond(exchange, 404, "404 Not Found", "text/plain; charset=utf-8");
+            return;
+        }
+        String resourceName = "/static/" + normalized.toString().replace('\\', '/');
+        try (InputStream in = PayrollApplication.class.getResourceAsStream(resourceName)) {
             if (in != null) {
                 byte[] bytes = in.readAllBytes();
-                String mime = getMimeType(path);
+                String mime = getMimeType(normalized.getFileName().toString());
                 exchange.getResponseHeaders().set("Content-Type", mime);
-                exchange.getResponseHeaders().set("Cache-Control", "no-cache, no-store, must-revalidate");
-                exchange.sendResponseHeaders(200, bytes.length);
-                exchange.getResponseBody().write(bytes);
+                exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+                exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+                exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
+                exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+                exchange.getResponseHeaders().set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+                exchange.sendResponseHeaders(200, "HEAD".equalsIgnoreCase(exchange.getRequestMethod()) ? -1 : bytes.length);
+                if (!"HEAD".equalsIgnoreCase(exchange.getRequestMethod())) exchange.getResponseBody().write(bytes);
                 exchange.close();
                 return;
             }
@@ -798,17 +788,31 @@ public final class PayrollApplication {
         return out.append('"').toString();
     }
 
-    private static void setCORSHeaders(HttpExchange exchange) {
-        exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
-        exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept");
+    private static String readRequestBody(HttpExchange exchange) throws IOException {
+        String contentLength = exchange.getRequestHeaders().getFirst("Content-Length");
+        if (contentLength != null) {
+            try {
+                if (Long.parseLong(contentLength) > MAX_REQUEST_BYTES) {
+                    throw new IllegalArgumentException("Request body must be 64 KB or smaller.");
+                }
+            } catch (NumberFormatException ignored) {
+                throw new IllegalArgumentException("Invalid Content-Length header.");
+            }
+        }
+        byte[] bytes = exchange.getRequestBody().readNBytes(MAX_REQUEST_BYTES + 1);
+        if (bytes.length > MAX_REQUEST_BYTES) {
+            throw new IllegalArgumentException("Request body must be 64 KB or smaller.");
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     private static void respond(HttpExchange exchange, int status, String body, String contentType) throws IOException {
-        setCORSHeaders(exchange);
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", contentType);
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
+        exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+        exchange.getResponseHeaders().set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
         if (status == 204) {
             exchange.sendResponseHeaders(status, -1);
         } else {

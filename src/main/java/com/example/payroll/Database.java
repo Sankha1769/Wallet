@@ -18,10 +18,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Enterprise Database Manager for Wallet Payroll System.
+ * Database access and local schema initialization for Wallet Payroll.
  * Features:
  * - Thread-safe Connection Pool with connection recycling and validation
  * - Auto-schema provisioning for employees, payroll reports, items, and audit logs
@@ -41,6 +43,7 @@ public final class Database {
     private static final int INITIAL_POOL_SIZE = 5;
     private static final int MAX_POOL_SIZE = 15;
     private static final BlockingQueue<Connection> pool = new LinkedBlockingQueue<>(MAX_POOL_SIZE);
+    private static final Semaphore connectionSlots = new Semaphore(MAX_POOL_SIZE, true);
     private static final AtomicInteger totalConnectionsCreated = new AtomicInteger(0);
     private static final AtomicInteger activeBorrowedConnections = new AtomicInteger(0);
     private static final long SERVER_START_TIME = System.currentTimeMillis();
@@ -62,8 +65,8 @@ public final class Database {
             Class.forName("com.mysql.cj.jdbc.Driver");
             initTables();
             warmConnectionPool();
-            System.out.printf("[Java MySQL] Connected to database '%s' at %s:%s as user '%s' (Pool Size: %d/%d)%n",
-                dbName, host, port, user, pool.size(), MAX_POOL_SIZE);
+            System.out.printf("[Java MySQL] Connected to database '%s' at %s:%s (Pool Size: %d/%d)%n",
+                dbName, host, port, pool.size(), MAX_POOL_SIZE);
         } catch (Exception ex) {
             System.err.printf("[Java MySQL Warning] Could not initialize database connection: %s%n", ex.getMessage());
         }
@@ -72,8 +75,9 @@ public final class Database {
     private Database() {}
 
     private static Connection createRawConnection() throws SQLException {
+        Connection connection = DriverManager.getConnection(jdbcUrl, user, password);
         totalConnectionsCreated.incrementAndGet();
-        return DriverManager.getConnection(jdbcUrl, user, password);
+        return connection;
     }
 
     private static void warmConnectionPool() {
@@ -93,14 +97,32 @@ public final class Database {
      * When caller invokes conn.close(), proxy returns the physical connection to the pool.
      */
     public static Connection getConnection() throws SQLException {
-        Connection physicalConn = pool.poll();
-
-        if (physicalConn == null || physicalConn.isClosed() || !isConnectionAlive(physicalConn)) {
-            physicalConn = createRawConnection();
+        try {
+            if (!connectionSlots.tryAcquire(30, TimeUnit.SECONDS)) {
+                throw new SQLException("Timed out waiting for a database connection.");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new SQLException("Interrupted while waiting for a database connection.", ex);
         }
 
-        activeBorrowedConnections.incrementAndGet();
-        final Connection raw = physicalConn;
+        final Connection raw;
+        try {
+            Connection available = pool.poll();
+            if (available != null && !available.isClosed() && isConnectionAlive(available)) {
+                raw = available;
+            } else {
+                if (available != null) {
+                    try { available.close(); } finally { totalConnectionsCreated.decrementAndGet(); }
+                }
+                raw = createRawConnection();
+            }
+            activeBorrowedConnections.incrementAndGet();
+        } catch (Exception ex) {
+            connectionSlots.release();
+            if (ex instanceof SQLException sqlException) throw sqlException;
+            throw new SQLException("Could not obtain a database connection.", ex);
+        }
 
         return (Connection) Proxy.newProxyInstance(
             Connection.class.getClassLoader(),
@@ -121,6 +143,7 @@ public final class Database {
                                     totalConnectionsCreated.decrementAndGet();
                                 } else {
                                     if (!raw.getAutoCommit()) {
+                                        raw.rollback();
                                         raw.setAutoCommit(true);
                                     }
                                     if (!pool.offer(raw)) {
@@ -130,6 +153,9 @@ public final class Database {
                                 }
                             } catch (Exception ex) {
                                 try { raw.close(); } catch (Exception ignored) {}
+                                totalConnectionsCreated.decrementAndGet();
+                            } finally {
+                                connectionSlots.release();
                             }
                         }
                         return null;

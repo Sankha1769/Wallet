@@ -3,12 +3,11 @@
  * 11/10 Full-Stack Enterprise Edition
  * Backed by Java HttpServer + MySQL InnoDB Engine
  * Features:
- * - Real-time Multi-Currency Conversion (INR, USD, EUR, GBP)
- * - Role-Based Access Control (Finance Director, HR Operations, Employee Portal)
+ * - Display-only currency estimates (fixed demo rates)
+ * - Role selector for UI demonstration (not authorization)
  * - Multi-Column Sorting & Pagination Engine
  * - Immutable Audit Ledger Drawer & MySQL Logging
  * - Automated System Integrity Diagnostic Test Runner
- * - Tax Regime Simulator (New vs Old Sec 80C Exemptions)
  * - Chart.js Visualizations & ACID Reports
  */
 
@@ -56,30 +55,6 @@ class Employee {
     return Math.max(0, this.hoursWorked - 40);
   }
 
-  /**
-   * Statutory Deductions (PF: 5%, TDS: 5%, Health Welfare: ₹200).
-   */
-  calculateDeductions(regime = "new") {
-    const gross = this.calculateSalary();
-    let pf = gross * 0.05;
-    let tds = gross * 0.05;
-    const esi = 200;
-
-    if (regime === "old") {
-      pf = gross * 0.12; // 12% statutory PF under Old Regime
-      tds = gross * 0.025; // 2.5% effective TDS due to 80C tax rebate
-    }
-
-    return Math.round((pf + tds + esi) * 100) / 100;
-  }
-
-  /**
-   * Net Take-Home Pay after statutory deductions.
-   */
-  calculateNetPay(regime = "new") {
-    return Math.max(0, Math.round((this.calculateSalary() - this.calculateDeductions(regime)) * 100) / 100);
-  }
-
   generateReport() {
     return {
       name: this.name,
@@ -90,8 +65,7 @@ class Employee {
       status: this.status,
       hoursWorked: this.hoursWorked,
       hourlyRate: this.hourlyRate,
-      salary: this.calculateSalary(),
-      netPay: this.calculateNetPay()
+      salary: this.calculateSalary()
     };
   }
 
@@ -115,7 +89,6 @@ let currentSort = "name_asc";
 let currentPageSize = 10;
 let currentPageNumber = 1;
 let activePayslipEmployee = null;
-let activeTaxRegime = "new";
 
 function formatMoney(amountInInr) {
   const conf = currencyRates[activeCurrency] || currencyRates.INR;
@@ -352,11 +325,6 @@ function render() {
     salaryCell.className = "align-right salary";
     salaryCell.textContent = formatMoney(employee.calculateSalary());
 
-    // Estimated Net Pay (Multi-Currency formatted)
-    const netCell = document.createElement("td");
-    netCell.className = "align-right salary-net";
-    netCell.textContent = formatMoney(employee.calculateNetPay());
-
     // Actions (Payslip, Edit, Delete)
     const actionCell = document.createElement("td");
     actionCell.className = "align-center action-cell";
@@ -388,7 +356,7 @@ function render() {
     deleteBtn.addEventListener("click", () => deleteEmployee(employee.id));
 
     actionCell.append(payslipBtn, editBtn, deleteBtn);
-    tr.append(nameCell, deptCell, hoursCell, rateCell, salaryCell, netCell, actionCell);
+    tr.append(nameCell, deptCell, hoursCell, rateCell, salaryCell, actionCell);
     return tr;
   }));
 
@@ -890,7 +858,7 @@ function openEditDialog(employee) {
   document.querySelector("#modalHours").focus();
 }
 
-function updatePayslipRegime() {
+function updatePayslipPreview() {
   if (!activePayslipEmployee) return;
   const employee = activePayslipEmployee;
 
@@ -900,30 +868,12 @@ function updatePayslipRegime() {
   const otPay = otHours * employee.hourlyRate;
   const gross = employee.calculateSalary();
 
-  let pf = gross * 0.05;
-  let tds = gross * 0.05;
-  const esi = 200;
-
-  if (activeTaxRegime === "old") {
-    pf = gross * 0.12;
-    tds = gross * 0.025;
-  }
-
-  const totalDeductions = employee.calculateDeductions(activeTaxRegime);
-  const netPay = employee.calculateNetPay(activeTaxRegime);
-
   document.querySelector("#psRegHours").textContent = regHours.toFixed(1);
   document.querySelector("#psRegPay").textContent = formatMoney(regPay);
   document.querySelector("#psOtHours").textContent = otHours.toFixed(1);
   document.querySelector("#psOtPay").textContent = formatMoney(otPay);
   document.querySelector("#psGrossPay").textContent = formatMoney(gross);
-
-  document.querySelector("#psPf").textContent = formatMoney(pf);
-  document.querySelector("#psTds").textContent = formatMoney(tds);
-  document.querySelector("#psEsi").textContent = formatMoney(esi);
-  document.querySelector("#psTotalDeductions").textContent = formatMoney(totalDeductions);
-
-  document.querySelector("#psNetPay").textContent = formatMoney(netPay);
+  document.querySelector("#psNetPay").textContent = formatMoney(gross);
 }
 
 function openPayslipModal(employee) {
@@ -939,8 +889,8 @@ function openPayslipModal(employee) {
   document.querySelector("#psHours").textContent = `${formatHours(employee.hoursWorked)} hrs`;
   document.querySelector("#psRate").textContent = `${formatMoney(employee.hourlyRate)}/hr`;
 
-  updatePayslipRegime();
-  document.querySelector("#psStampDate").textContent = `Verified: ${new Date().toLocaleDateString("en-IN")}`;
+  updatePayslipPreview();
+  document.querySelector("#psStampDate").textContent = `Preview generated: ${new Date().toLocaleDateString("en-IN")}`;
   modal.showModal();
 }
 
@@ -1138,7 +1088,7 @@ async function runDiagnosticTests() {
   }
 }
 
-// 14. RBAC Persona Engine
+// 14. Client-side demo role view; this is not access control.
 function applyRolePermissions() {
   const banner = document.querySelector("#selfServiceBanner");
   const addBtn = document.querySelector("#addEmployeeButton");
@@ -1156,7 +1106,7 @@ function applyRolePermissions() {
     if (bannerAddBtn) bannerAddBtn.style.pointerEvents = "none";
     if (inlineSaveBtn) inlineSaveBtn.disabled = true;
     if (avatar) avatar.textContent = "👤";
-    showToast("Switched to Employee Self-Service Persona.");
+      showToast("Demo view changed. This does not enforce access control.");
   } else if (activeRole === "FINANCE_DIRECTOR") {
     if (banner) {
       banner.hidden = true;
@@ -1166,7 +1116,7 @@ function applyRolePermissions() {
     if (bannerAddBtn) bannerAddBtn.style.pointerEvents = "auto";
     if (inlineSaveBtn) inlineSaveBtn.disabled = false;
     if (avatar) avatar.textContent = "👑";
-    showToast("Switched to Finance Director Persona (Full Disbursement Authority).");
+    showToast("Demo role changed. No approval authority is granted.");
   } else {
     // HR_MANAGER
     if (banner) {
@@ -1177,7 +1127,7 @@ function applyRolePermissions() {
     if (bannerAddBtn) bannerAddBtn.style.pointerEvents = "auto";
     if (inlineSaveBtn) inlineSaveBtn.disabled = false;
     if (avatar) avatar.textContent = "👔";
-    showToast("Switched to HR Operations Persona.");
+    showToast("Demo role changed. Server permissions are unchanged.");
   }
 }
 
@@ -1300,7 +1250,7 @@ async function init() {
   document.querySelector("#currencySelector")?.addEventListener("change", e => {
     activeCurrency = e.target.value;
     render();
-    showToast(`Currency converted to ${activeCurrency} (${currencyRates[activeCurrency].symbol}).`);
+    showToast(`Display estimate set to ${activeCurrency} using a fixed demo rate.`);
   });
 
   // Role Persona Switcher
@@ -1319,49 +1269,23 @@ async function init() {
     isHrApproved = !isHrApproved;
     if (isHrApproved) {
       hrStatusPill.className = "hr-status-pill status-approved";
-      hrStatusPill.textContent = "✓ Status: Approved by HR (Disbursed)";
-      hrApproveBtn.textContent = "Lock Period (Approved)";
-      showToast("✓ Payroll period officially approved and authorized by People Operations!");
-      await request("/api/audit-logs", {
-        method: "POST",
-        body: JSON.stringify({
-          actionType: "PERIOD_APPROVED",
-          actorRole: activeRole,
-          actorName: activeRole === "FINANCE_DIRECTOR" ? "Finance Director" : "HR Operations Admin",
-          entityId: "PERIOD-2026-11",
-          description: "Payroll disbursement cycle verified and authorized for bank wire clearance."
-        })
-      });
+      hrStatusPill.textContent = "● Demo state: Approved (local only)";
+      hrApproveBtn.textContent = "Reset demo status";
+      showToast("Demo status changed locally. This does not authorize or disburse payroll.");
     } else {
       hrStatusPill.className = "hr-status-pill status-draft";
       hrStatusPill.textContent = "● Status: Draft (Review)";
-      hrApproveBtn.textContent = "✓ HR Approve & Lock";
-      showToast("Payroll status reverted to draft review.");
+      hrApproveBtn.textContent = "Preview approval state";
+      showToast("Demo status reset. No payroll data was changed.");
     }
   });
 
-  // Payslip Modal & Tax Regime Simulator
+  // Payslip preview
   document.querySelector("#closePayslipBtn")?.addEventListener("click", () => {
     document.querySelector("#payslipDialog")?.close();
   });
   document.querySelector("#printPayslipBtn")?.addEventListener("click", () => {
     window.print();
-  });
-
-  document.querySelector("#regimeNewBtn")?.addEventListener("click", () => {
-    activeTaxRegime = "new";
-    document.querySelector("#regimeNewBtn").classList.add("active");
-    document.querySelector("#regimeOldBtn").classList.remove("active");
-    updatePayslipRegime();
-    showToast("Calculated under New Tax Regime (5% standard TDS).");
-  });
-
-  document.querySelector("#regimeOldBtn")?.addEventListener("click", () => {
-    activeTaxRegime = "old";
-    document.querySelector("#regimeOldBtn").classList.add("active");
-    document.querySelector("#regimeNewBtn").classList.remove("active");
-    updatePayslipRegime();
-    showToast("Calculated under Old Tax Regime (12% PF + 80C exemptions).");
   });
 
   // Audit Ledger Modal Controls

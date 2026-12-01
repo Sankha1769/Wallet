@@ -56,7 +56,7 @@
       <div class="topbar-right">
         <!-- Health Telemetry & Diagnostic Button -->
         <button type="button" class="topbar-health-btn" id="healthBtn" title="View System Telemetry & Run Diagnostics">
-          <span class="pulse-green"></span> <span id="healthBtnLabel">Health: Active (Pool 5/15)</span>
+          <span class="pulse-green"></span> <span id="healthBtnLabel">Health: Checking…</span>
         </button>
 
         <!-- Audit Trail Button -->
@@ -65,7 +65,7 @@
         </button>
 
         <!-- Multi-Currency Selector -->
-        <div class="currency-selector-wrap" title="Global Currency Converter">
+        <div class="currency-selector-wrap" title="Display-only estimate using fixed demo exchange rates">
           <select id="currencySelector" class="topbar-select" aria-label="Select Currency">
             <option value="INR" selected>₹ INR</option>
             <option value="USD">$ USD</option>
@@ -74,19 +74,19 @@
           </select>
         </div>
 
-        <!-- Role Persona Switcher (RBAC) -->
-        <div class="role-selector-wrap" title="Role-Based Access Control Persona">
-          <select id="roleSelector" class="topbar-select role-select" aria-label="Active Persona Role">
+        <!-- UI role preview; this is not server-side authorization. -->
+        <div class="role-selector-wrap" title="Demo view only; no permissions are enforced">
+          <select id="roleSelector" class="topbar-select role-select" aria-label="Demo role preview">
             <option value="FINANCE_DIRECTOR">👑 Finance Director</option>
             <option value="HR_MANAGER" selected>👔 HR Operations</option>
             <option value="EMPLOYEE">👤 Employee Portal</option>
           </select>
         </div>
 
-        <!-- HR Approval & Lock Group -->
+        <!-- Local approval-state preview only. -->
         <div class="hr-approval-pill-group">
-          <span class="hr-status-pill status-draft" id="hrStatusPill">● Status: Draft (Review)</span>
-          <button type="button" class="button button-sm hr-approve-btn" id="hrApproveBtn">✓ HR Approve & Lock</button>
+          <span class="hr-status-pill status-draft" id="hrStatusPill">● Demo status: Draft</span>
+          <button type="button" class="button button-sm hr-approve-btn" id="hrApproveBtn">Preview approval state</button>
         </div>
         <div class="profile-avatar" id="topbarAvatar">HR</div>
       </div>
@@ -95,7 +95,7 @@
     <section class="content">
       <!-- Employee Self-Service Banner -->
       <div class="self-service-banner" id="selfServiceBanner" hidden>
-        <span>👤 <strong>Employee Self-Service Mode:</strong> You are viewing personal compensation and pay slips in verified read-only mode. Record modifications are restricted to People Operations administrators.</span>
+        <span>👤 <strong>Employee view preview:</strong> This is a visual demo only. The server does not authenticate users or enforce role permissions.</span>
       </div>
 
       <!-- Page Heading -->
@@ -446,7 +446,7 @@
         <div class="panel-heading">
           <div>
             <h2>Employee Management</h2>
-            <p>Complete breakdown of employee records, departments, hours, and net pay slips.</p>
+            <p>Employee records, departments, hours, hourly rates, and gross pay.</p>
           </div>
           <div class="table-tools">
             <div class="dept-pills-bar" id="deptFilterGroup">
@@ -486,7 +486,6 @@
                 <th>HOURS (REG / OT)</th>
                 <th>HOURLY RATE</th>
                 <th class="align-right">GROSS SALARY</th>
-                <th class="align-right">EST. NET PAY</th>
                 <th class="align-center">ACTIONS</th>
               </tr>
             </thead>
@@ -686,11 +685,11 @@
             <span class="brand-mark">w</span>
             <span>wallet<span class="brand-dot">.</span></span>
           </div>
-          <strong>WALLET WORKFORCE TECHNOLOGIES PVT. LTD.</strong>
-          <small>Corporate People Operations & Payroll Disbursement Division</small>
+          <strong>WALLET PAYROLL DEMO</strong>
+          <small>Employee compensation preview</small>
         </div>
         <div class="payslip-period-badge">
-          <span>SALARY PAY SLIP</span>
+          <span>PAYROLL PREVIEW</span>
           <strong id="psPeriod">Active Pay Period</strong>
         </div>
       </div>
@@ -723,14 +722,7 @@
         </div>
       </div>
 
-      <!-- Tax Regime Switcher -->
-      <div class="payslip-regime-bar">
-        <span>Tax Regime Simulator:</span>
-        <div class="regime-pills">
-          <button type="button" class="regime-pill active" id="regimeNewBtn" data-regime="new">New Tax Regime (Standard)</button>
-          <button type="button" class="regime-pill" id="regimeOldBtn" data-regime="old">Old Tax Regime (Sec 80C PF Exemptions)</button>
-        </div>
-      </div>
+      <p class="payslip-note">Gross pay preview only. Tax, benefits, deductions, overtime policy, and payment status are not configured.</p>
 
       <!-- Breakdown Table: Earnings vs Deductions -->
       <div class="payslip-tables-row">
@@ -765,20 +757,20 @@
           <table class="ps-breakdown-table">
             <tbody>
               <tr>
-                <td>Provident Fund (PF @ 5%)</td>
-                <td class="align-right" id="psPf">₹0.00</td>
+                <td>Deductions</td>
+                <td class="align-right">Not configured</td>
               </tr>
               <tr>
-                <td>Tax Deducted at Source (TDS @ 5%)</td>
-                <td class="align-right" id="psTds">₹0.00</td>
+                <td>Tax withholding</td>
+                <td class="align-right">Not configured</td>
               </tr>
               <tr>
-                <td>Health & Welfare Fund</td>
-                <td class="align-right" id="psEsi">₹200.00</td>
+                <td>Benefits</td>
+                <td class="align-right">Not configured</td>
               </tr>
               <tr class="ps-subtotal-row">
-                <td><strong>TOTAL DEDUCTIONS</strong></td>
-                <td class="align-right" id="psTotalDeductions"><strong>₹0.00</strong></td>
+                <td><strong>NET PAY</strong></td>
+                <td class="align-right"><strong>Not calculated</strong></td>
               </tr>
             </tbody>
           </table>
@@ -788,8 +780,8 @@
       <!-- Net Take-Home Pay Box -->
       <div class="payslip-net-box">
         <div>
-          <span>TOTAL NET TAKE-HOME PAY</span>
-          <small>Credited directly to registered bank account</small>
+          <span>GROSS PAY PREVIEW</span>
+          <small>No deductions applied; no payment is initiated</small>
         </div>
         <strong id="psNetPay">₹0.00</strong>
       </div>
@@ -797,12 +789,12 @@
       <!-- HR Digital Signature Stamp -->
       <div class="payslip-stamp-row">
         <div class="payslip-note">
-          This is an electronically generated salary slip verified against permanent MySQL audit records. No physical signature is required.
+          Preview for planning only. It is not a verified or statutory payslip.
         </div>
         <div class="payslip-stamp">
-          <span>✓ DIGITALLY VERIFIED</span>
-          <strong>HR OPERATIONS AUDIT</strong>
-          <small id="psStampDate">Status: Disbursed</small>
+          <span>PREVIEW ONLY</span>
+          <strong>NOT APPROVED</strong>
+          <small id="psStampDate">Not processed</small>
         </div>
       </div>
     </div>
