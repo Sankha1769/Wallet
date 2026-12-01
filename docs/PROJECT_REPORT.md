@@ -25,6 +25,7 @@ The browser calls the same-origin Java API. The Java service validates employee 
 - Audit and health views.
 - Responsive dashboard with search, sorting, department filters, pagination, charts, and export controls.
 - Local setup configuration and packaged database driver.
+- Single-admin authentication with password hashing, expiring HttpOnly sessions, CSRF protection, and login throttling.
 
 ## Validation status
 
@@ -32,7 +33,7 @@ The repository contains no automated test suite at this time. The diagnostic end
 
 ## Limitations and future work
 
-The application has no authentication, server-side roles, CSRF protection, rate limiting, database migration framework, deployment pipeline, or production observability. It does not implement jurisdiction-specific payroll rules, taxes, benefits, statutory deductions, overtime multipliers, approval controls, or bank disbursement. Currency choices use fixed demonstration rates. The Express server in `server/` is a legacy parallel implementation; the Java service is the supported runtime.
+The application has one configured administrator rather than per-user accounts or configurable server-side roles. Sessions are in-memory and end on process restart. It has no database migration framework, deployment pipeline, or production observability. It does not implement jurisdiction-specific payroll rules, taxes, benefits, statutory deductions, overtime multipliers, approval controls, or bank disbursement. Currency choices use fixed demonstration rates. The Express server in `server/` is a legacy parallel implementation; the Java service is the supported runtime.
 
 ## Conclusion
 

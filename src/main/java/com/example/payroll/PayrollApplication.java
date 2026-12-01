@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
@@ -32,10 +33,14 @@ public final class PayrollApplication {
     private static final int MAX_REQUEST_BYTES = 64 * 1024;
 
     public static void main(String[] args) throws IOException {
+        AuthService.initialize();
         int port = Integer.parseInt(Database.getConfig("PORT", "8080"));
         String host = Database.getConfig("HOST", "127.0.0.1");
         HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 0);
 
+        server.createContext("/api/session", PayrollApplication::handleSession);
+        server.createContext("/api/login", PayrollApplication::handleLogin);
+        server.createContext("/api/logout", PayrollApplication::handleLogout);
         server.createContext("/api/employees", PayrollApplication::handleEmployees);
         server.createContext("/api/payroll/summary", PayrollApplication::handleSummary);
         server.createContext("/api/payroll/reports", PayrollApplication::handleReports);
@@ -44,14 +49,20 @@ public final class PayrollApplication {
         server.createContext("/api/tests/run", PayrollApplication::handleTests);
         server.createContext("/", PayrollApplication::handleStatic);
 
-        server.setExecutor(Executors.newCachedThreadPool());
+        ExecutorService requestExecutor = Executors.newFixedThreadPool(16);
+        server.setExecutor(requestExecutor);
         server.start();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            server.stop(2);
+            requestExecutor.shutdown();
+        }, "payroll-shutdown"));
 
         System.out.printf("Wallet Payroll is listening at http://%s:%d%n", host, port);
     }
 
     // 1. Employee Management Handler: GET, POST, PUT, DELETE
     private static void handleEmployees(HttpExchange exchange) throws IOException {
+        if (!authorizeApiRequest(exchange)) return;
         String method = exchange.getRequestMethod();
 
         if ("OPTIONS".equalsIgnoreCase(method)) {
@@ -116,7 +127,7 @@ public final class PayrollApplication {
                     BigDecimal salary = hours.multiply(rate).setScale(2, RoundingMode.HALF_UP);
                     
                     // Audit Event
-                    Database.logAudit("EMPLOYEE_CREATED", "HR_MANAGER", "HR Admin", id,
+                    Database.logAudit("EMPLOYEE_CREATED", "ADMIN", authenticatedUsername(exchange), id,
                         "Registered " + name + " (" + id + ") in " + department + " as " + designation + " at ₹" + rate + "/hr.");
 
                     String resJson = String.format("{\"id\":%s,\"name\":%s,\"department\":%s,\"designation\":%s,\"employmentType\":%s,\"status\":%s,\"hoursWorked\":%s,\"hourlyRate\":%s,\"salary\":%s}",
@@ -195,7 +206,7 @@ public final class PayrollApplication {
                     BigDecimal salary = hours.multiply(rate).setScale(2, RoundingMode.HALF_UP);
 
                     // Audit Event
-                    Database.logAudit("EMPLOYEE_UPDATED", "HR_MANAGER", "HR Admin", newId,
+                    Database.logAudit("EMPLOYEE_UPDATED", "ADMIN", authenticatedUsername(exchange), newId,
                         "Updated compensation profile for " + name + " (" + newId + "). Hours: " + hours + ", Rate: ₹" + rate + ".");
 
                     String resJson = String.format("{\"id\":%s,\"name\":%s,\"department\":%s,\"designation\":%s,\"employmentType\":%s,\"status\":%s,\"hoursWorked\":%s,\"hourlyRate\":%s,\"salary\":%s}",
@@ -238,7 +249,7 @@ public final class PayrollApplication {
                     del.executeUpdate();
 
                     // Audit Event
-                    Database.logAudit("EMPLOYEE_DELETED", "HR_MANAGER", "HR Admin", currentEmpId,
+                    Database.logAudit("EMPLOYEE_DELETED", "ADMIN", authenticatedUsername(exchange), currentEmpId,
                         "Permanently deleted employee " + empName + " (" + currentEmpId + ") from MySQL.");
 
                     respond(exchange, 200, "{\"success\":true,\"message\":\"Employee " + quote(empName) + " deleted successfully.\"}", "application/json; charset=utf-8");
@@ -256,6 +267,7 @@ public final class PayrollApplication {
 
     // 2. Summary Endpoint: GET /api/payroll/summary
     private static void handleSummary(HttpExchange exchange) throws IOException {
+        if (!authorizeApiRequest(exchange)) return;
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
             return;
@@ -296,6 +308,7 @@ public final class PayrollApplication {
 
     // 3. Payroll Reports Handler: GET and POST with ACID transactions
     private static void handleReports(HttpExchange exchange) throws IOException {
+        if (!authorizeApiRequest(exchange)) return;
         String method = exchange.getRequestMethod();
 
         if ("OPTIONS".equalsIgnoreCase(method)) {
@@ -434,8 +447,8 @@ public final class PayrollApplication {
                     conn.commit();
 
                     // Audit Event
-                    Database.logAudit("PAYROLL_GENERATED", "FINANCE_DIRECTOR", "Finance Lead", "REP-" + reportId,
-                        "Generated audit-grade payroll statement #" + reportId + " with " + totalEmployees + " employees. Total Gross: ₹" + totalPayroll + ".");
+                    Database.logAudit("PAYROLL_GENERATED", "ADMIN", authenticatedUsername(exchange), "REP-" + reportId,
+                        "Generated payroll snapshot #" + reportId + " with " + totalEmployees + " employees. Total Gross: ₹" + totalPayroll + ".");
 
                     String resJson = String.format("{\"success\":true,\"report\":{\"id\":%d,\"totalEmployees\":%d,\"totalHours\":%s,\"totalPayroll\":%s}}",
                             reportId, totalEmployees, totalHours.toPlainString(), totalPayroll.toPlainString());
@@ -447,14 +460,17 @@ public final class PayrollApplication {
             } else {
                 respond(exchange, 405, jsonError("Method Not Allowed"), "application/json; charset=utf-8");
             }
+        } catch (IllegalArgumentException ex) {
+            respond(exchange, 400, jsonError(ex.getMessage()), "application/json; charset=utf-8");
         } catch (Exception ex) {
             System.err.printf("Payroll report request failed: %s%n", ex.getClass().getSimpleName());
             respond(exchange, 503, jsonError("Payroll reports are temporarily unavailable."), "application/json; charset=utf-8");
         }
     }
 
-    // 4. Audit Logs Handler: GET & POST
+    // 4. Audit Logs Handler: read-only history
     private static void handleAuditLogs(HttpExchange exchange) throws IOException {
+        if (!authorizeApiRequest(exchange)) return;
         String method = exchange.getRequestMethod();
         if ("OPTIONS".equalsIgnoreCase(method)) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
@@ -464,24 +480,14 @@ public final class PayrollApplication {
         if ("GET".equalsIgnoreCase(method)) {
             String json = Database.getAuditLogsJson(50);
             respond(exchange, 200, json, "application/json; charset=utf-8");
-        } else if ("POST".equalsIgnoreCase(method)) {
-            String body = readRequestBody(exchange);
-            Map<String, String> fields = parseJsonOrForm(body);
-            String action = fields.getOrDefault("actionType", "MANUAL_AUDIT");
-            String role = fields.getOrDefault("actorRole", "HR_MANAGER");
-            String name = fields.getOrDefault("actorName", "Operations User");
-            String entity = fields.getOrDefault("entityId", "");
-            String desc = fields.getOrDefault("description", "Manual audit entry recorded.");
-
-            Database.logAudit(action, role, name, entity, desc);
-            respond(exchange, 201, "{\"success\":true,\"message\":\"Audit record appended.\"}", "application/json; charset=utf-8");
         } else {
-            respond(exchange, 405, jsonError("Method Not Allowed"), "application/json; charset=utf-8");
+            respond(exchange, 405, jsonError("Audit history is read-only."), "application/json; charset=utf-8");
         }
     }
 
     // 5. System Health Handler: GET /api/health
     private static void handleHealth(HttpExchange exchange) throws IOException {
+        if (!authorizeApiRequest(exchange)) return;
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
             return;
@@ -491,8 +497,13 @@ public final class PayrollApplication {
         respond(exchange, 200, json, "application/json; charset=utf-8");
     }
 
-    // 6. Automated Diagnostic Suite: GET /api/tests/run
+    // 6. Limited database diagnostics: POST /api/tests/run
     private static void handleTests(HttpExchange exchange) throws IOException {
+        if (!authorizeApiRequest(exchange)) return;
+        if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+            respond(exchange, 405, jsonError("Use POST to run database diagnostics."), "application/json; charset=utf-8");
+            return;
+        }
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             respond(exchange, 204, "", "application/json; charset=utf-8");
             return;
@@ -809,6 +820,7 @@ public final class PayrollApplication {
     private static void respond(HttpExchange exchange, int status, String body, String contentType) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
         exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
@@ -820,5 +832,67 @@ public final class PayrollApplication {
             exchange.getResponseBody().write(bytes);
         }
         exchange.close();
+    }
+
+    private static void handleSession(HttpExchange exchange) throws IOException {
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            respond(exchange, 405, jsonError("Method Not Allowed"), "application/json; charset=utf-8");
+            return;
+        }
+        AuthService.Session session = AuthService.currentSession(exchange);
+        if (session == null) {
+            respond(exchange, 401, jsonError("Sign in to continue."), "application/json; charset=utf-8");
+            return;
+        }
+        respond(exchange, 200, "{\"username\":" + quote(session.username()) + ",\"csrfToken\":" + quote(session.csrfToken())
+            + ",\"expiresAt\":" + quote(session.expiresAt().toString()) + "}", "application/json; charset=utf-8");
+    }
+
+    private static void handleLogin(HttpExchange exchange) throws IOException {
+        if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+            respond(exchange, 405, jsonError("Method Not Allowed"), "application/json; charset=utf-8");
+            return;
+        }
+        try {
+            Map<String, String> fields = parseJsonOrForm(readRequestBody(exchange));
+            AuthService.Session session = AuthService.login(exchange,
+                fields.getOrDefault("username", ""), fields.getOrDefault("password", ""));
+            respond(exchange, 200, "{\"username\":" + quote(session.username()) + ",\"csrfToken\":" + quote(session.csrfToken())
+                + ",\"expiresAt\":" + quote(session.expiresAt().toString()) + "}", "application/json; charset=utf-8");
+        } catch (AuthService.AuthenticationException ex) {
+            respond(exchange, ex.statusCode(), jsonError(ex.getMessage()), "application/json; charset=utf-8");
+        } catch (IllegalArgumentException ex) {
+            respond(exchange, 400, jsonError(ex.getMessage()), "application/json; charset=utf-8");
+        }
+    }
+
+    private static void handleLogout(HttpExchange exchange) throws IOException {
+        if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+            respond(exchange, 405, jsonError("Method Not Allowed"), "application/json; charset=utf-8");
+            return;
+        }
+        if (!authorizeApiRequest(exchange)) return;
+        AuthService.logout(exchange);
+        respond(exchange, 204, "", "application/json; charset=utf-8");
+    }
+
+    private static boolean authorizeApiRequest(HttpExchange exchange) throws IOException {
+        if (!AuthService.isAuthenticated(exchange)) {
+            respond(exchange, 401, jsonError("Sign in to continue."), "application/json; charset=utf-8");
+            return false;
+        }
+        String method = exchange.getRequestMethod();
+        if (!("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method))
+                && !AuthService.isCsrfValid(exchange)) {
+            respond(exchange, 403, jsonError("The request could not be verified. Refresh your session and try again."), "application/json; charset=utf-8");
+            return false;
+        }
+        return true;
+    }
+
+    private static String authenticatedUsername(HttpExchange exchange) {
+        AuthService.Session session = AuthService.currentSession(exchange);
+        if (session == null) throw new IllegalStateException("Authenticated session expired during request.");
+        return session.username();
     }
 }

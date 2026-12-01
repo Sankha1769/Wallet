@@ -10,9 +10,7 @@ The application provides a browser dashboard backed by a Java HTTP service and M
 
 ## 3. Users
 
-- HR operations demo user: enters and maintains employee records.
-- Finance reviewer demo user: inspects summaries and report snapshots.
-- Employee demo view: illustrates a restricted presentation mode only. The service has no authentication or server-enforced roles.
+- Local administrator: signs in to manage employee and payroll data.
 
 ## 4. Functional requirements
 
@@ -32,18 +30,21 @@ The application provides a browser dashboard backed by a Java HTTP service and M
 - Reject request bodies larger than 64 KiB.
 - Keep local credentials out of the Git working tree through `.gitignore`.
 - Support responsive use on desktop and mobile viewports.
+- Require a configured administrator session for all payroll and audit API routes.
+- Require a CSRF token on state-changing authenticated requests and throttle repeated sign-in failures.
+- Keep authenticated session state in memory for at most eight hours and require a minimum 14-character configured admin password.
 
 ## 6. Business rules and assumptions
 
 - Payroll values represent gross pay only.
 - No overtime multiplier, taxes, statutory contributions, benefits, or deductions are applied.
 - Currency display conversion is illustrative and uses fixed demo rates.
-- The role selector, employee view, and approval state are client-side demonstrations, not security controls or persisted approvals.
+- Authentication uses one configured administrator; there are no per-user accounts or role permissions.
 - Payroll reports are snapshots of the current employee data at report creation time.
 
 ## 7. Out of scope
 
-Identity management, authorization, payroll calendars, jurisdiction-specific tax rules, bank integration, payslip delivery, approval workflows, production deployment, and compliance certification.
+Per-user identity management, configurable role-based permissions, payroll calendars, jurisdiction-specific tax rules, bank integration, payslip delivery, approval workflows, production deployment, and compliance certification.
 
 ## 8. Acceptance criteria
 

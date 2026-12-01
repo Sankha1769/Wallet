@@ -1,14 +1,11 @@
 /**
- * Wallet Enterprise Payroll Management System
- * 11/10 Full-Stack Enterprise Edition
- * Backed by Java HttpServer + MySQL InnoDB Engine
+ * Wallet Payroll dashboard backed by a Java HTTP service and MySQL.
  * Features:
  * - Display-only currency estimates (fixed demo rates)
- * - Role selector for UI demonstration (not authorization)
+ * - Authenticated dashboard backed by the Java API
  * - Multi-Column Sorting & Pagination Engine
- * - Immutable Audit Ledger Drawer & MySQL Logging
- * - Automated System Integrity Diagnostic Test Runner
- * - Chart.js Visualizations & ACID Reports
+ * - Read-only audit history and limited database diagnostics
+ * - Chart.js visualizations and saved payroll reports
  */
 
 // 1. Employee Class Definition (OOP Domain Model)
@@ -83,7 +80,8 @@ const currencyRates = {
 };
 
 let activeCurrency = "INR";
-let activeRole = "HR_MANAGER";
+let csrfToken = "";
+let activeUsername = "";
 let currentDeptFilter = "all";
 let currentSort = "name_asc";
 let currentPageSize = 10;
@@ -137,21 +135,48 @@ const reportSelect = document.querySelector("#reportHistorySelect");
 // 3. API Client Layer (Direct to Java Backend + MySQL)
 const API_BASE = "";
 
+function showAuthGate(message = "") {
+  const gate = document.querySelector("#authGate");
+  const error = document.querySelector("#loginError");
+  if (gate) gate.hidden = false;
+  const app = document.querySelector("#payroll");
+  if (app) app.inert = true;
+  if (error) error.textContent = message;
+  document.querySelector("#loginPassword")?.focus();
+}
+
+function hideAuthGate() {
+  const gate = document.querySelector("#authGate");
+  if (gate) gate.hidden = true;
+  const app = document.querySelector("#payroll");
+  if (app) app.inert = false;
+  const error = document.querySelector("#loginError");
+  if (error) error.textContent = "";
+}
+
 async function request(endpoint, options = {}) {
   const defaultHeaders = {
     "Accept": "application/json",
     "Content-Type": "application/json"
   };
 
+  const method = (options.method || "GET").toUpperCase();
+  const headers = { ...defaultHeaders, ...(options.headers || {}) };
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && endpoint !== "/api/login" && csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+
   const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
-    headers: {
-      ...defaultHeaders,
-      ...(options.headers || {})
-    }
+    credentials: "same-origin",
+    headers
   });
 
   if (!response.ok) {
+    if (response.status === 401 && endpoint !== "/api/login") {
+      csrfToken = "";
+      showAuthGate("Your session ended. Sign in again to continue.");
+    }
     let message = `Request failed: HTTP ${response.status}`;
     try {
       const errorJson = await response.json();
@@ -276,8 +301,6 @@ function render() {
   const nextBtn = document.querySelector("#nextPageBtn");
   if (nextBtn) nextBtn.disabled = currentPageNumber >= totalPages;
 
-  const isEmployeeRole = activeRole === "EMPLOYEE";
-
   // 4. Render Table Rows
   rows.replaceChildren(...pageItems.map(employee => {
     const tr = document.createElement("tr");
@@ -340,18 +363,16 @@ function render() {
     const editBtn = document.createElement("button");
     editBtn.className = "action-button edit-button";
     editBtn.type = "button";
-    editBtn.title = isEmployeeRole ? "Restricted in Employee Self-Service mode" : `Edit ${employee.name}`;
+    editBtn.title = `Edit ${employee.name}`;
     editBtn.setAttribute("aria-label", `Edit ${employee.name}`);
-    editBtn.disabled = isEmployeeRole;
     editBtn.innerHTML = "<span>✎</span> Edit";
     editBtn.addEventListener("click", () => openEditDialog(employee));
 
     const deleteBtn = document.createElement("button");
     deleteBtn.className = "action-button delete-button";
     deleteBtn.type = "button";
-    deleteBtn.title = isEmployeeRole ? "Restricted in Employee Self-Service mode" : `Delete ${employee.name}`;
+    deleteBtn.title = `Delete ${employee.name}`;
     deleteBtn.setAttribute("aria-label", `Delete ${employee.name}`);
-    deleteBtn.disabled = isEmployeeRole;
     deleteBtn.innerHTML = "<span>🗑</span> Delete";
     deleteBtn.addEventListener("click", () => deleteEmployee(employee.id));
 
@@ -753,11 +774,6 @@ async function updateEmployee(originalId, name, id, hoursWorked, hourlyRate, dep
 }
 
 async function deleteEmployee(id) {
-  if (activeRole === "EMPLOYEE") {
-    showToast("Action restricted in Employee Self-Service mode.");
-    return;
-  }
-
   const emp = employees.find(e => e.id === id);
   const empName = emp ? emp.name : id;
 
@@ -823,10 +839,6 @@ async function onReportSelectChange() {
 
 // 11. Modal Dialog Handlers
 function openAddDialog() {
-  if (activeRole === "EMPLOYEE") {
-    showToast("Action restricted in Employee Self-Service mode.");
-    return;
-  }
   dialogForm.reset();
   document.querySelector("#originalId").value = "";
   document.querySelector("#dialogTitle").textContent = "Add employee";
@@ -838,10 +850,6 @@ function openAddDialog() {
 }
 
 function openEditDialog(employee) {
-  if (activeRole === "EMPLOYEE") {
-    showToast("Action restricted in Employee Self-Service mode.");
-    return;
-  }
   dialogForm.reset();
   document.querySelector("#originalId").value = employee.id;
   document.querySelector("#modalName").value = employee.name;
@@ -1047,9 +1055,15 @@ async function updateHealthTelemetry() {
     if (hAuditCount) hAuditCount.textContent = `${data.counts.auditLogs} audit logs`;
 
     const healthBtnLabel = document.querySelector("#healthBtnLabel");
-    if (healthBtnLabel) healthBtnLabel.textContent = `Health: Active (Pool ${data.pool.available}/${data.pool.max})`;
+    if (healthBtnLabel) healthBtnLabel.textContent = data.dbHealthy
+      ? `Health: Healthy (Pool ${data.pool.available}/${data.pool.max})`
+      : "Database: unavailable";
+    const healthPulse = document.querySelector("#healthBtn .pulse-green");
+    if (healthPulse) healthPulse.classList.toggle("pulse-unhealthy", !data.dbHealthy);
   } catch (err) {
     console.error("Health probe error:", err);
+    const healthBtnLabel = document.querySelector("#healthBtnLabel");
+    if (healthBtnLabel) healthBtnLabel.textContent = "Health: unavailable";
   }
 }
 
@@ -1063,7 +1077,7 @@ async function runDiagnosticTests() {
   container.innerHTML = `<div class="diag-placeholder">Executing ACID transaction rollback, unique constraint, and SQL injection tests…</div>`;
 
   try {
-    const tests = await request("/api/tests/run");
+    const tests = await request("/api/tests/run", { method: "POST" });
     container.replaceChildren(...tests.map(test => {
       const item = document.createElement("div");
       item.className = "diag-test-item";
@@ -1079,7 +1093,8 @@ async function runDiagnosticTests() {
       `;
       return item;
     }));
-    showToast("All 5 enterprise diagnostics passed with 100% integrity.");
+    const passed = tests.filter(result => result.passed).length;
+    showToast(`${passed} of ${tests.length} diagnostic checks passed.`);
   } catch (err) {
     container.innerHTML = `<div style="color:#b91c1c; padding:10px;">Failed to run diagnostics: ${err.message}</div>`;
   } finally {
@@ -1088,58 +1103,50 @@ async function runDiagnosticTests() {
   }
 }
 
-// 14. Client-side demo role view; this is not access control.
-function applyRolePermissions() {
-  const banner = document.querySelector("#selfServiceBanner");
-  const addBtn = document.querySelector("#addEmployeeButton");
-  const bannerAddBtn = document.querySelector("#bannerAddButton");
-  const inlineSaveBtn = document.querySelector("#inlineSaveButton");
-  const hrApproveBtn = document.querySelector("#hrApproveBtn");
-  const avatar = document.querySelector("#topbarAvatar");
-
-  if (activeRole === "EMPLOYEE") {
-    if (banner) {
-      banner.hidden = false;
-      banner.style.display = "flex";
-    }
-    if (addBtn) addBtn.disabled = true;
-    if (bannerAddBtn) bannerAddBtn.style.pointerEvents = "none";
-    if (inlineSaveBtn) inlineSaveBtn.disabled = true;
-    if (avatar) avatar.textContent = "👤";
-      showToast("Demo view changed. This does not enforce access control.");
-  } else if (activeRole === "FINANCE_DIRECTOR") {
-    if (banner) {
-      banner.hidden = true;
-      banner.style.display = "none";
-    }
-    if (addBtn) addBtn.disabled = false;
-    if (bannerAddBtn) bannerAddBtn.style.pointerEvents = "auto";
-    if (inlineSaveBtn) inlineSaveBtn.disabled = false;
-    if (avatar) avatar.textContent = "👑";
-    showToast("Demo role changed. No approval authority is granted.");
-  } else {
-    // HR_MANAGER
-    if (banner) {
-      banner.hidden = true;
-      banner.style.display = "none";
-    }
-    if (addBtn) addBtn.disabled = false;
-    if (bannerAddBtn) bannerAddBtn.style.pointerEvents = "auto";
-    if (inlineSaveBtn) inlineSaveBtn.disabled = false;
-    if (avatar) avatar.textContent = "👔";
-    showToast("Demo role changed. Server permissions are unchanged.");
-  }
-}
-
 // 15. Application Bootstrap & Event Attachments
 async function init() {
+  const loginForm = document.querySelector("#loginForm");
+  loginForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = document.querySelector("#loginSubmit");
+    const username = document.querySelector("#loginUsername").value.trim();
+    const passwordInput = document.querySelector("#loginPassword");
+    submit.disabled = true;
+    submit.textContent = "Signing in…";
+    try {
+      const session = await request("/api/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password: passwordInput.value })
+      });
+      csrfToken = session.csrfToken;
+      activeUsername = session.username;
+      passwordInput.value = "";
+      document.querySelector("#signedInLabel").textContent = activeUsername;
+      document.querySelector("#topbarAvatar").textContent = initials(activeUsername);
+      hideAuthGate();
+      await startDashboardData();
+    } catch (error) {
+      showAuthGate(error.message);
+      passwordInput.value = "";
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Sign in";
+    }
+  });
+
+  document.querySelector("#logoutBtn")?.addEventListener("click", async () => {
+    try {
+      await request("/api/logout", { method: "POST" });
+      csrfToken = "";
+      window.location.reload();
+    } catch (error) {
+      showToast(`Could not sign out: ${error.message}`);
+    }
+  });
+
   // Inline Add Form
   inlineForm?.addEventListener("submit", async event => {
     event.preventDefault();
-    if (activeRole === "EMPLOYEE") {
-      showToast("Action restricted in Employee Self-Service mode.");
-      return;
-    }
 
     const name = document.querySelector("#inlineName").value;
     const id = document.querySelector("#inlineId").value;
@@ -1173,10 +1180,6 @@ async function init() {
   // Modal Dialog Form (Add / Edit)
   dialogForm?.addEventListener("submit", async event => {
     event.preventDefault();
-    if (activeRole === "EMPLOYEE") {
-      showToast("Action restricted in Employee Self-Service mode.");
-      return;
-    }
 
     const originalId = document.querySelector("#originalId").value;
     const name = document.querySelector("#modalName").value;
@@ -1253,33 +1256,6 @@ async function init() {
     showToast(`Display estimate set to ${activeCurrency} using a fixed demo rate.`);
   });
 
-  // Role Persona Switcher
-  document.querySelector("#roleSelector")?.addEventListener("change", e => {
-    activeRole = e.target.value;
-    applyRolePermissions();
-    render();
-  });
-
-  // HR Approval Workflow
-  let isHrApproved = false;
-  const hrApproveBtn = document.querySelector("#hrApproveBtn");
-  const hrStatusPill = document.querySelector("#hrStatusPill");
-
-  hrApproveBtn?.addEventListener("click", async () => {
-    isHrApproved = !isHrApproved;
-    if (isHrApproved) {
-      hrStatusPill.className = "hr-status-pill status-approved";
-      hrStatusPill.textContent = "● Demo state: Approved (local only)";
-      hrApproveBtn.textContent = "Reset demo status";
-      showToast("Demo status changed locally. This does not authorize or disburse payroll.");
-    } else {
-      hrStatusPill.className = "hr-status-pill status-draft";
-      hrStatusPill.textContent = "● Status: Draft (Review)";
-      hrApproveBtn.textContent = "Preview approval state";
-      showToast("Demo status reset. No payroll data was changed.");
-    }
-  });
-
   // Payslip preview
   document.querySelector("#closePayslipBtn")?.addEventListener("click", () => {
     document.querySelector("#payslipDialog")?.close();
@@ -1340,7 +1316,7 @@ async function init() {
     3: {
       title: "3. Java REST API Controller (HttpServer)",
       badge: "STEP 3 OF 6",
-      desc: "High-performance Java HTTP endpoint (/api/employees) handles GET, POST, PUT, DELETE with CORS headers. Parameterized SQL queries ensure protection against SQL injection.",
+      desc: "Java HTTP endpoint (/api/employees) handles GET, POST, PUT, and DELETE. Same-origin requests use authenticated sessions and parameterized SQL.",
       tech: ["com.sun.net.httpserver", "PreparedStatement", "RESTful JSON API"]
     },
     4: {
@@ -1482,14 +1458,25 @@ async function init() {
     }
   }, { passive: true });
 
-  // Load live data from MySQL database
+  try {
+    const session = await request("/api/session");
+    csrfToken = session.csrfToken;
+    activeUsername = session.username;
+    document.querySelector("#signedInLabel").textContent = activeUsername;
+    document.querySelector("#topbarAvatar").textContent = initials(activeUsername);
+    hideAuthGate();
+    await startDashboardData();
+  } catch {
+    showAuthGate("");
+  }
+}
+
+let healthRefreshTimer = null;
+async function startDashboardData() {
   await loadEmployeesFromDb();
   await loadSavedReportsList();
   await updateHealthTelemetry();
-  applyRolePermissions();
-
-  // Periodic heartbeat telemetry refresh
-  setInterval(updateHealthTelemetry, 20000);
+  if (!healthRefreshTimer) healthRefreshTimer = setInterval(updateHealthTelemetry, 20000);
 }
 
 // Start application

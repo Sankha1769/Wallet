@@ -13,6 +13,24 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form class="auth-card" id="loginForm">
+      <div class="brand-mark auth-brand-mark">w</div>
+      <p class="eyebrow">SECURE WORKSPACE</p>
+      <h1 id="authTitle">Sign in to payroll</h1>
+      <p class="auth-copy">Use the local administrator credentials configured for this instance.</p>
+      <label class="field">Username
+        <input name="username" id="loginUsername" autocomplete="username" required maxlength="100" value="payroll-admin">
+      </label>
+      <label class="field">Password
+        <input name="password" id="loginPassword" type="password" autocomplete="current-password" required maxlength="200">
+      </label>
+      <p class="auth-error" id="loginError" role="alert" aria-live="polite"></p>
+      <button type="submit" class="button button-primary auth-submit" id="loginSubmit">Sign in</button>
+      <small>Sessions expire after 8 hours. Keep this demo on localhost.</small>
+    </form>
+  </div>
+
   <!-- Mobile Navigation Backdrop Overlay -->
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
@@ -36,8 +54,8 @@
     </div>
 
     <div class="sidebar-footer">
-      <div class="avatar">HR</div>
-      <div><strong>HR workspace</strong><small>Administrator</small></div>
+      <div class="avatar">WP</div>
+      <div><strong>Payroll workspace</strong><small>Administrator</small></div>
       <span class="more">···</span>
     </div>
   </aside>
@@ -60,7 +78,7 @@
         </button>
 
         <!-- Audit Trail Button -->
-        <button type="button" class="button button-sm button-ghost" id="openAuditBtn" title="Inspect Immutable MySQL Audit Ledger">
+        <button type="button" class="button button-sm button-ghost" id="openAuditBtn" title="Inspect server-generated audit history">
           <span>🛡️</span> Audit Ledger
         </button>
 
@@ -74,30 +92,13 @@
           </select>
         </div>
 
-        <!-- UI role preview; this is not server-side authorization. -->
-        <div class="role-selector-wrap" title="Demo view only; no permissions are enforced">
-          <select id="roleSelector" class="topbar-select role-select" aria-label="Demo role preview">
-            <option value="FINANCE_DIRECTOR">👑 Finance Director</option>
-            <option value="HR_MANAGER" selected>👔 HR Operations</option>
-            <option value="EMPLOYEE">👤 Employee Portal</option>
-          </select>
-        </div>
-
-        <!-- Local approval-state preview only. -->
-        <div class="hr-approval-pill-group">
-          <span class="hr-status-pill status-draft" id="hrStatusPill">● Demo status: Draft</span>
-          <button type="button" class="button button-sm hr-approve-btn" id="hrApproveBtn">Preview approval state</button>
-        </div>
+        <span class="signed-in-label" id="signedInLabel"></span>
+        <button type="button" class="button button-sm button-ghost" id="logoutBtn">Sign out</button>
         <div class="profile-avatar" id="topbarAvatar">HR</div>
       </div>
     </header>
 
     <section class="content">
-      <!-- Employee Self-Service Banner -->
-      <div class="self-service-banner" id="selfServiceBanner" hidden>
-        <span>👤 <strong>Employee view preview:</strong> This is a visual demo only. The server does not authenticate users or enforce role permissions.</span>
-      </div>
-
       <!-- Page Heading -->
       <div class="page-heading">
         <div>
@@ -513,7 +514,7 @@
       <section class="panel report-panel" id="reportSection">
         <div class="panel-heading">
           <div>
-            <div class="eyebrow"><span class="eyebrow-sparkle">✦</span> AUDIT & DISBURSEMENT</div>
+            <div class="eyebrow"><span class="eyebrow-sparkle">✦</span> AUDIT & REPORTING</div>
             <h2>Payroll Report</h2>
             <p>Official statement of all calculated salaries and pay period totals.</p>
           </div>
@@ -814,7 +815,7 @@
       <div class="modal-header">
         <div>
           <span class="report-badge badge-green">GOVERNANCE & COMPLIANCE</span>
-          <h2 style="margin: 4px 0 0;">Immutable Audit Ledger</h2>
+          <h2 style="margin: 4px 0 0;">Audit history</h2>
           <p style="margin: 4px 0 0; color: #5f756b; font-size: 0.85rem;">Cryptographically sequenced change history recorded directly in MySQL table <code>audit_logs</code>.</p>
         </div>
         <button type="button" class="close-button" id="closeAuditBtn" aria-label="Close Audit Trail">✕</button>
@@ -842,14 +843,14 @@
     </div>
   </dialog>
 
-  <!-- Enterprise System Health & Diagnostics Modal Dialog -->
+  <!-- System health and limited database diagnostics -->
   <dialog id="healthDialog" class="health-dialog">
     <div class="health-card">
       <div class="modal-header">
         <div>
-          <span class="report-badge badge-green">ENTERPRISE TELEMETRY</span>
+          <span class="report-badge badge-green">SYSTEM HEALTH</span>
           <h2 style="margin: 4px 0 0;">System Health & Diagnostics</h2>
-          <p style="margin: 4px 0 0; color: #5f756b; font-size: 0.85rem;">Live JVM runtime metrics, connection pool stats, and automated ACID test runner.</p>
+          <p style="margin: 4px 0 0; color: #5f756b; font-size: 0.85rem;">JVM runtime metrics, database connection pool status, and limited database diagnostics.</p>
         </div>
         <button type="button" class="close-button" id="closeHealthBtn" aria-label="Close Health Diagnostics">✕</button>
       </div>
@@ -882,8 +883,8 @@
       <div class="diag-section">
         <div class="diag-header-row">
           <div>
-            <h4 style="margin: 0; font-size: 13.5px; color: #144f3f;">Automated System Integrity Diagnostics</h4>
-            <small style="color: #637a70;">Execute live ACID transactions, injection defenses, and formula precision tests against MySQL.</small>
+            <h4 style="margin: 0; font-size: 13.5px; color: #144f3f;">Database diagnostics</h4>
+            <small style="color: #637a70;">Run a limited set of database and transaction diagnostics.</small>
           </div>
           <button type="button" class="button button-primary button-sm" id="runDiagTestsBtn">
             <span>⚡</span> Run Diagnostics

@@ -30,15 +30,16 @@ Small teams need a simple way to organize employee pay inputs and review gross p
 - Saved payroll snapshots and report history.
 - Audit log and service health views.
 - CSV export and print-friendly payroll preview.
-- Fixed-rate currency display and client-only role/approval previews, clearly marked as demos.
+- Single-admin sign-in, protected API routes, session logout, and CSRF protection.
+- Fixed-rate currency display, clearly marked as illustrative.
 
 ## Success criteria
 
 - A new developer can follow the README to start the database, build the app, and open the dashboard.
 - The gross salary shown in the dashboard matches entered hours multiplied by hourly rate, rounded to cents.
 - Report snapshots can be generated and read back from the database.
-- The UI does not claim to calculate real take-home pay, enforce roles, approve payroll, or disburse funds.
+- The UI does not claim to calculate real take-home pay, enforce per-user roles, approve payroll, or disburse funds.
 
 ## Risks and limitations
 
-The app has no login or server-side authorization and is only suitable for local demonstration. It must not be used with real employee compensation data. Tax, benefit, overtime, exchange-rate, and payment integrations are intentionally out of scope.
+The app has a single configured administrator and no per-user roles; it is only suitable for local demonstration. It must not be used with real employee compensation data. Tax, benefit, overtime, live exchange-rate, and payment integrations are intentionally out of scope.

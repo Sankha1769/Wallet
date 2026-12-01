@@ -5,8 +5,7 @@
   "private": true,
   "scripts": {
     "start": "java -jar target/payroll-system-1.0.0.jar",
-    "build": "mvn clean package",
-    "legacy:node": "node server/server.js"
+    "build": "mvn clean package"
   },
   "keywords": [],
   "author": "",

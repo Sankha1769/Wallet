@@ -10,10 +10,10 @@ An employee payroll dashboard built with Java 17, MySQL, and a responsive HTML/C
 - Explore trends through dashboard charts, filters, search, sorting, and pagination.
 - Record employee and payroll activity in an audit log.
 - Display amounts in INR, USD, EUR, or GBP using fixed demo rates; these are not live exchange rates.
-- Preview UI roles and an approval state; neither creates authorization or sends a payment.
+- Protect API data with a configured local administrator account, an expiring server-side session, CSRF tokens for writes, and login throttling.
 - Serve the frontend and JSON API from one Java process.
 
-> This is a portfolio/demo application. It does not implement authentication, authorization, tax or statutory deductions, payslip delivery, or production-grade payroll approval controls. The UI's role selector and approval state are presentation-only. Do not use it to process real employee or compensation data.
+> This is a portfolio/demo application. It uses a single configured administrator and in-memory sessions; it does not implement per-user roles, tax or statutory deductions, payslip delivery, or production-grade payroll approval controls. Do not use it to process real employee or compensation data.
 
 ## Architecture
 
@@ -36,7 +36,7 @@ The service creates the required schema at startup. The SQL reference schema is 
 
 ## Run locally (Windows PowerShell)
 
-1. Copy `.env.example` to `.env` and set a private local database password. `.env` is ignored by Git.
+1. Copy `.env.example` to `.env` and replace the database and application passwords with private local values. Use a unique application password of at least 14 characters. If `.env` already exists, keep it and add the `APP_USERNAME`, `APP_PASSWORD`, and `SESSION_COOKIE_SECURE` settings. `.env` is ignored by Git.
 2. Start the database:
 
    ```powershell
@@ -55,7 +55,7 @@ The service creates the required schema at startup. The SQL reference schema is 
    java -jar target/payroll-system-1.0.0.jar
    ```
 
-5. Open [http://localhost:8080](http://localhost:8080). Check [http://localhost:8080/api/health](http://localhost:8080/api/health) for service and database status.
+5. Open [http://localhost:8080](http://localhost:8080) and sign in with `APP_USERNAME` and `APP_PASSWORD` from `.env`. The dashboard health panel shows service and database status after sign-in.
 
 Stop the local database with `docker compose down`. This keeps its local volume. To remove that volume and all local database contents, use `docker compose down -v` deliberately.
 
@@ -75,6 +75,9 @@ Create the `payroll_system` database and set `DB_HOST`, `DB_PORT`, `DB_NAME`, `D
 | `DB_USER` | `root` | MySQL user |
 | `DB_PASSWORD` | empty | MySQL password; set this locally |
 | `DB_ROOT_PASSWORD` | — | Local Compose MySQL root password |
+| `APP_USERNAME` | `payroll-admin` | Local application administrator username |
+| `APP_PASSWORD` | required | Local application administrator password (14+ characters) |
+| `SESSION_COOKIE_SECURE` | `false` | Set `true` when serving over HTTPS |
 
 ## API overview
 
@@ -84,8 +87,12 @@ Create the `payroll_system` database and set `DB_HOST`, `DB_PORT`, `DB_NAME`, `D
 | `GET` | `/api/payroll/summary` | Payroll totals and employee breakdown |
 | `GET`, `POST` | `/api/payroll/reports` | List snapshots or generate a payroll snapshot |
 | `GET` | `/api/payroll/reports/{id}` | Retrieve a saved snapshot |
-| `GET`, `POST` | `/api/audit-logs` | Read or append activity entries |
-| `GET` | `/api/health` | Service/database diagnostics |
+| `POST` | `/api/login` | Sign in and establish a session |
+| `GET` | `/api/session` | Read the current session and CSRF token |
+| `POST` | `/api/logout` | End the current session |
+| `GET` | `/api/audit-logs` | Read server-generated activity history (authenticated) |
+| `GET` | `/api/health` | Service/database diagnostics (authenticated) |
+| `POST` | `/api/tests/run` | Run limited database diagnostics (authenticated, CSRF-protected) |
 
 For exact request and response shapes, see the frontend calls in `src/main/resources/static/app.js` and the handlers in `PayrollApplication`.
 
@@ -101,11 +108,13 @@ docs/                                Requirements and project documentation
 
 ## Project documents
 
-The `docs/` folder is reserved for the SRS, PRD, and project report. Keep documents aligned with the implemented behavior and mark planned features separately.
+The `docs/` folder contains the SRS, PRD, and project report. Keep them aligned with implemented behavior and mark planned features separately.
+
+The older Express service under `server/` is retained for reference only and does not include the Java service's authentication protections. Do not use it with employee data; use the Java app described above.
 
 ## Known production gaps
 
-Before handling real payroll or deployment outside localhost, add authenticated user sessions, server-enforced roles, CSRF protection, rate limiting, structured logging/monitoring, database migrations, backup/restore procedures, and jurisdiction-specific payroll rules. Validate the full system with automated tests against an isolated database before any production use.
+The Java app uses a single administrator account, an HttpOnly/SameSite session cookie, 8-hour in-memory sessions, CSRF tokens on writes, and throttling after repeated failed logins. Use loopback for local work; set `SESSION_COOKIE_SECURE=true` behind HTTPS. It is still a portfolio project. Before handling real payroll or production deployment, add per-user identity, configurable role-based permissions, HTTPS termination, persistent session management, structured logging/monitoring, database migrations, backup/restore procedures, and jurisdiction-specific payroll rules. Validate the full system with automated tests against an isolated database before production use.
 
 ## License
 

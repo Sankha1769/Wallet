@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * - Thread-safe Connection Pool with connection recycling and validation
  * - Auto-schema provisioning for employees, payroll reports, items, and audit logs
  * - ACID compliance and parameterized SQL queries
- * - Immutable Audit Trail logger
+ * - Server-generated audit event writer (the HTTP API is read-only)
  * - Live Health & Diagnostics probe
  */
 public final class Database {
@@ -255,13 +255,13 @@ public final class Database {
     }
 
     /**
-     * Appends an immutable audit event to MySQL.
+     * Appends a server-generated audit event to MySQL.
      */
     public static void logAudit(String actionType, String actorRole, String actorName, String entityId, String description) {
         String sql = "INSERT INTO audit_logs (action_type, actor_role, actor_name, entity_id, description) VALUES (?, ?, ?, ?, ?)";
         try (Connection conn = getConnection(); PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, actionType != null ? actionType : "SYSTEM_EVENT");
-            stmt.setString(2, actorRole != null ? actorRole : "HR_MANAGER");
+            stmt.setString(2, actorRole != null ? actorRole : "ADMIN");
             stmt.setString(3, actorName != null ? actorName : "Operations Admin");
             stmt.setString(4, entityId != null ? entityId : "");
             stmt.setString(5, description != null ? description : "");
