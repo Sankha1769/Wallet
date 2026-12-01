@@ -4,6 +4,14 @@
 
 This repository implements the employee salary problem: store an employee's name, ID, hours worked, and hourly rate; calculate gross salary; and prepare a report for employees. It is a portfolio project, not a production payroll or payment system.
 
+## What the user sees
+
+The previews below show the dashboard and payroll report from an administrator's perspective. They are illustrative UI previews built from the current interface design; employee names and figures shown are fictional sample data, not captures of live payroll records.
+
+![Illustrative Wallet Payroll dashboard preview with summary cards, charts, and employee list](docs/images/dashboard-preview.svg)
+
+![Illustrative Wallet Payroll report preview with a gross-pay total and employee breakdown](docs/images/payroll-report-preview.svg)
+
 ## System at a glance
 
 ![Wallet Payroll system architecture](docs/images/architecture.svg)
