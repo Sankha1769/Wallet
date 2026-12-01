@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Wallet Java Server (MySQL)",
+      "type": "shell",
+      "command": "java -cp \"target/classes;lib/mysql-connector-j-8.0.33.jar\" com.example.payroll.PayrollApplication",
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    }
+  ]
+}
