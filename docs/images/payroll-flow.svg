@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 390" role="img" aria-labelledby="title desc">
+  <title id="title">Wallet Payroll calculation and report flow</title>
+  <desc id="desc">The administrator signs in, enters employee hours and hourly rate, Java validates inputs and calculates gross pay using BigDecimal, then stores payroll report snapshots in MySQL for review or export.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff9e8"/><stop offset="1" stop-color="#eff8ff"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#31416b" flood-opacity=".12"/></filter>
+    <marker id="arrow" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto"><path d="M1 1 10 5.5 1 10" fill="none" stroke="#8591a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <style>text{font-family:Inter,Segoe UI,Arial,sans-serif}.title{font-size:27px;font-weight:800;fill:#16223b}.sub{font-size:14px;fill:#65738c}.step{font-size:16px;font-weight:750;fill:#18243b}.copy{font-size:13px;fill:#56657e}.num{font-size:13px;font-weight:800;fill:#fff}.result{font-size:20px;font-weight:800;fill:#11675d}</style>
+  </defs>
+  <rect width="1400" height="390" rx="26" fill="url(#bg)"/>
+  <text x="52" y="58" class="title">From employee inputs to a saved payroll report</text>
+  <text x="52" y="84" class="sub">The service calculates gross pay; no tax, deductions, overtime premium, or payment is applied.</text>
+
+  <path d="M254 220H292M477 220H515M700 220H738M923 220H961M1146 220H1184" stroke="#8591a8" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <g filter="url(#shadow)">
+    <rect x="52" y="132" width="202" height="176" rx="18" fill="#7257e8"/>
+    <circle cx="81" cy="160" r="16" fill="#fff" fill-opacity=".2"/><text x="77" y="165" class="num">1</text>
+    <text x="76" y="204" class="step" fill="#fff">Admin signs in</text>
+    <text x="76" y="232" class="copy" fill="#f2efff">Session cookie</text>
+    <text x="76" y="253" class="copy" fill="#f2efff">CSRF token for writes</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="292" y="132" width="185" height="176" rx="18" fill="#178c84"/>
+    <circle cx="321" cy="160" r="16" fill="#fff" fill-opacity=".2"/><text x="317" y="165" class="num">2</text>
+    <text x="316" y="204" class="step" fill="#fff">Enter employee</text>
+    <text x="316" y="232" class="copy" fill="#e9fffb">Name · ID · hours</text>
+    <text x="316" y="253" class="copy" fill="#e9fffb">Hourly rate</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="515" y="132" width="185" height="176" rx="18" fill="#1684c2"/>
+    <circle cx="544" cy="160" r="16" fill="#fff" fill-opacity=".2"/><text x="540" y="165" class="num">3</text>
+    <text x="539" y="204" class="step" fill="#fff">Validate input</text>
+    <text x="539" y="232" class="copy" fill="#eef8ff">Required fields</text>
+    <text x="539" y="253" class="copy" fill="#eef8ff">Non-negative values</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="738" y="132" width="185" height="176" rx="18" fill="#ef8b25"/>
+    <circle cx="767" cy="160" r="16" fill="#fff" fill-opacity=".22"/><text x="763" y="165" class="num">4</text>
+    <text x="762" y="204" class="step" fill="#fff">Calculate gross</text>
+    <text x="762" y="238" class="result" fill="#fff">hours × rate</text>
+    <text x="762" y="263" class="copy" fill="#fff4e7">BigDecimal · 2 decimals</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="961" y="132" width="185" height="176" rx="18" fill="#e55878"/>
+    <circle cx="990" cy="160" r="16" fill="#fff" fill-opacity=".22"/><text x="986" y="165" class="num">5</text>
+    <text x="985" y="204" class="step" fill="#fff">Persist in MySQL</text>
+    <text x="985" y="232" class="copy" fill="#fff1f4">Employee record</text>
+    <text x="985" y="253" class="copy" fill="#fff1f4">Report snapshot + audit</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="1184" y="132" width="164" height="176" rx="18" fill="#34415c"/>
+    <circle cx="1213" cy="160" r="16" fill="#fff" fill-opacity=".2"/><text x="1209" y="165" class="num">6</text>
+    <text x="1208" y="204" class="step" fill="#fff">Review</text>
+    <text x="1208" y="232" class="copy" fill="#eef1f7">Dashboard · print</text>
+    <text x="1208" y="253" class="copy" fill="#eef1f7">CSV · report history</text>
+  </g>
+  <text x="52" y="352" class="sub">Report rows preserve the input values and computed gross salary as they were when the report was generated.</text>
+</svg>
